@@ -1,17 +1,26 @@
 import io
+import os
 import re
 import zipfile
 import pandas as pd
 import streamlit as st
 from agent import parse_student_list_with_ai
-from flyer_generator import DEFAULT_CONFIG, generate_flyer
+from flyer_generator import DEFAULT_CONFIG, check_missing_fonts, generate_flyer
 
-TEMPLATE_PATH = "assets/template.png"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+TEMPLATE_PATH = os.path.join(BASE_DIR, "assets", "template.png")
 
 st.set_page_config(page_title="AI Agent Flyer Utsmani", page_icon="🎓", layout="wide")
 st.title("🎓 AI Agent Automasi Flyer Kenaikan Jilid Utsmani")
 
-# Sidebar: API Key & Kalibrasi Template
+# Cek kelengkapan font agar tidak jatuh ke font kecil bawaan
+missing_fonts = check_missing_fonts()
+if missing_fonts:
+    st.warning(
+        f"⚠️ File font berikut belum ditemukan di folder `assets/fonts/`: **{', '.join(missing_fonts)}**. "
+        "Unggah file tersebut ke GitHub agar jenis dan ukuran huruf sesuai desain."
+    )
+
 with st.sidebar:
     st.header("⚙️ Pengaturan")
     api_key = st.text_input(
@@ -20,14 +29,17 @@ with st.sidebar:
         value=st.secrets.get("GEMINI_API_KEY", "") if hasattr(st, "secrets") else "",
     )
 
-    with st.expander("📐 Kalibrasi Posisi Template (Opsional)"):
+    with st.expander("📐 Kalibrasi Foto & Teks (Opsional)"):
         cfg = DEFAULT_CONFIG.copy()
-        cfg["circle_cy"] = st.slider("Posisi Y Foto", 0.35, 0.55, cfg["circle_cy"], 0.005)
-        cfg["circle_diam"] = st.slider("Ukuran Lingkaran Foto", 0.35, 0.60, cfg["circle_diam"], 0.005)
-        cfg["name_y"] = st.slider("Posisi Y Nama", 0.65, 0.76, cfg["name_y"], 0.002)
-        cfg["class_y"] = st.slider("Posisi Y Kelas", 0.70, 0.80, cfg["class_y"], 0.002)
-        cfg["jilid_x"] = st.slider("Posisi X Angka Jilid", 0.50, 0.70, cfg["jilid_x"], 0.005)
-        cfg["jilid_y"] = st.slider("Posisi Y Angka Jilid", 0.75, 0.88, cfg["jilid_y"], 0.002)
+        cfg["photo_zoom"] = st.slider("Zoom Foto", 1.0, 2.5, cfg["photo_zoom"], 0.05)
+        cfg["photo_offset_y"] = st.slider("Geser Vertikal Foto", -0.25, 0.25, cfg["photo_offset_y"], 0.02)
+        cfg["name_y"] = st.slider("Posisi Y Nama", 0.67, 0.75, cfg["name_y"], 0.002)
+        cfg["name_font_ratio"] = st.slider("Ukuran Font Nama", 0.045, 0.095, cfg["name_font_ratio"], 0.002)
+        cfg["class_y"] = st.slider("Posisi Y Kelas", 0.72, 0.78, cfg["class_y"], 0.002)
+        cfg["class_font_ratio"] = st.slider("Ukuran Font Kelas", 0.022, 0.055, cfg["class_font_ratio"], 0.002)
+        cfg["jilid_x"] = st.slider("Posisi X Angka Jilid", 0.54, 0.68, cfg["jilid_x"], 0.005)
+        cfg["jilid_y"] = st.slider("Posisi Y Angka Jilid", 0.78, 0.86, cfg["jilid_y"], 0.002)
+        cfg["jilid_font_ratio"] = st.slider("Ukuran Font Jilid", 0.045, 0.095, cfg["jilid_font_ratio"], 0.002)
 
 def safe_filename(text: str) -> str:
     return re.sub(r"[^a-zA-Z0-9_-]+", "_", text.strip())
@@ -70,7 +82,6 @@ with tab_batch:
 
         with col_init:
             if st.button("📋 Buat Tabel Manual dari Nama File Foto", use_container_width=True):
-                # Jika nama file formatnya "Nama_Kelas_Jilid.jpg", otomatis terisi
                 rows = []
                 for fn in filenames:
                     stem = fn.rsplit(".", 1)[0]
@@ -136,7 +147,6 @@ with tab_batch:
                     use_container_width=True,
                 )
 
-                # Tampilkan pratinjau grid 3 kolom
                 cols = st.columns(3)
                 for i, (fname, fbytes) in enumerate(results):
                     with cols[i % 3]:
