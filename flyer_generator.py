@@ -24,8 +24,11 @@ DEFAULT_CONFIG = {
     "class_font_ratio": 0.036,  # Ukuran font Oleo Script untuk Kelas
     "jilid_font_ratio": 0.068,  # Ukuran font Barlow Condensed untuk Angka Jilid
     "class_italic_shear": 0.14, # Kemiringan ekstra (Italic) untuk Oleo Script
+      # Tambahan warna teks sesuai contoh template
+    "name_color": "#53361C",
+    "class_color": "#491F07",
+    "jilid_color": "##53361C",
 }
-
 
 def check_missing_fonts() -> list[str]:
     """Mengembalikan daftar file font yang belum ada di folder assets/fonts/."""
@@ -266,7 +269,7 @@ def generate_flyer(
     name_font = get_autofit_font(
         draw, nama_clean, barlow_font_path, int(W * cfg["name_font_ratio"]), max_w
     )
-    draw.text((W * 0.5, H * cfg["name_y"]), nama_clean, font=name_font, fill="#FFFFFF", anchor="mm")
+    draw.text((W * 0.5, H * cfg["name_y"]), nama_clean, font=name_font, fill=""name_color"", anchor="mm")
 
     # Kelas Siswa - Oleo Script Italic
     kelas_text = kelas.strip()
@@ -280,7 +283,7 @@ def generate_flyer(
         (W * 0.5, H * cfg["class_y"]),
         kelas_text,
         font=class_font,
-        fill="#FFFFFF",
+        fill="#class_color",
         shear=cfg["class_italic_shear"],
     )
 
@@ -291,7 +294,7 @@ def generate_flyer(
         (W * cfg["jilid_x"], H * cfg["jilid_y"]),
         jilid_clean,
         font=jilid_font,
-        fill="#FFFFFF",
+        fill="#jilid_color",
         anchor="mm",
     )
 
