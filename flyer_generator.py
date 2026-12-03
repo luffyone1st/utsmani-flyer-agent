@@ -19,7 +19,7 @@ DEFAULT_CONFIG = {
     "class_y": 0.774,
     "max_text_w": 0.62,
     "jilid_x": 0.620,
-    "jilid_y": 0.844,
+    "jilid_y": 0.840,
     "name_font_ratio": 0.070,
     "class_font_ratio": 0.036,
     "jilid_font_ratio": 0.044,
