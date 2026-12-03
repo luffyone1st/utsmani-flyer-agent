@@ -8,26 +8,24 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 FONT_BARLOW = os.path.join(BASE_DIR, "assets", "fonts", "BarlowCondensed-Bold.ttf")
 FONT_OLEO = os.path.join(BASE_DIR, "assets", "fonts", "OleoScript-Regular.ttf")
-
 DEFAULT_CONFIG = {
-    "photo_zoom": 1.0,          # Zoom foto di dalam bingkai bergelombang (1.0 - 2.5)
-    "photo_offset_y": 0.0,      # Geser vertikal foto (-0.25 s/d +0.25)
-    "seed_x": 0.50,             # Titik tengah deteksi area putih bergelombang (X)
-    "seed_y": 0.44,             # Titik tengah deteksi area putih bergelombang (Y)
-    "mask_tolerance": 30,       # Toleransi warna putih area bergelombang
-    "name_y": 0.710,            # Posisi Y teks Nama
-    "class_y": 0.752,           # Posisi Y teks Kelas
-    "max_text_w": 0.62,         # Lebar maksimal teks di dalam kotak biru
-    "jilid_x": 0.605,           # Posisi X angka Jilid (di kanan teks "JILID")
-    "jilid_y": 0.816,           # Posisi Y angka Jilid
-    "name_font_ratio": 0.070,   # Ukuran font Barlow Condensed untuk Nama
-    "class_font_ratio": 0.036,  # Ukuran font Oleo Script untuk Kelas
-    "jilid_font_ratio": 0.068,  # Ukuran font Barlow Condensed untuk Angka Jilid
-    "class_italic_shear": 0.14, # Kemiringan ekstra (Italic) untuk Oleo Script
-      # Tambahan warna teks sesuai contoh template
+    "photo_zoom": 1.0,
+    "photo_offset_y": 0.0,
+    "seed_x": 0.50,
+    "seed_y": 0.44,
+    "mask_tolerance": 30,
+    "name_y": 0.710,
+    "class_y": 0.752,
+    "max_text_w": 0.62,
+    "jilid_x": 0.605,
+    "jilid_y": 0.816,
+    "name_font_ratio": 0.070,
+    "class_font_ratio": 0.036,
+    "jilid_font_ratio": 0.068,
+    "class_italic_shear": 0.14,
     "name_color": "#53361C",
     "class_color": "#491F07",
-    "jilid_color": "##53361C",
+    "jilid_color": "#53361C",
 }
 
 def check_missing_fonts() -> list[str]:
