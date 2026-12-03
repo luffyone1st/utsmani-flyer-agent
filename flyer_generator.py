@@ -117,12 +117,14 @@ def smart_face_crop_rect(
     zoom = max(zoom, 1.0)
 
     # Deteksi wajah dengan OpenCV
-    cv_img = np.array(img)
-    gray = cv2.cvtColor(cv_img, cv2.COLOR_RGB2GRAY)
-    cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
-    face_cascade = cv2.CascadeClassifier(cascade_path)
-    faces = face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(40, 40))
-
+  try:
+        cv_img = np.array(img)
+        gray = cv2.cvtColor(cv_img, cv2.COLOR_RGB2GRAY)
+        cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+        face_cascade = cv2.CascadeClassifier(cascade_path)
+        faces = face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(40, 40))
+    except Exception:
+        faces = ()
     if len(faces) > 0:
         fx, fy, fw, fh = max(faces, key=lambda b: b[2] * b[3])
         face_cx = fx + fw / 2.0
