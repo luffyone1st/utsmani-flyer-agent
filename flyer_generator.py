@@ -31,12 +31,15 @@ def smart_face_crop_circle(photo_bytes: bytes, target_size: int) -> Image.Image:
     w, h = img.size
 
     # Konversi ke array OpenCV untuk deteksi wajah
-    cv_img = np.array(img)
-    gray = cv2.cvtColor(cv_img, cv2.COLOR_RGB2GRAY)
-    cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
-    face_cascade = cv2.CascadeClassifier(cascade_path)
-    faces = face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(40, 40))
-
+    try:
+        cv_img = np.array(img)
+        gray = cv2.cvtColor(cv_img, cv2.COLOR_RGB2GRAY)
+        cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+        face_cascade = cv2.CascadeClassifier(cascade_path)
+        faces = face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(40, 40))
+    except Exception:
+        faces = ()
+        
     crop_size = min(w, h)
     if len(faces) > 0:
         # Ambil wajah terbesar (subjek utama)
