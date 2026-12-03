@@ -42,9 +42,9 @@ with st.sidebar:
         cfg["jilid_font_ratio"] = st.slider("Ukuran Font Jilid", 0.045, 0.095, cfg["jilid_font_ratio"], 0.002)
         cfg["jilid_font_ratio"] = st.slider("Ukuran Font Jilid", 0.045, 0.095, cfg["jilid_font_ratio"], 0.002)
         st.divider()
-       cfg["name_color"] = st.color_picker("Warna Teks Nama", cfg.get("name_color", "#53361C"))
-        cfg["class_color"] = st.color_picker("Warna Teks Kelas", cfg.get("class_color", "#491F07"))
-        cfg["jilid_color"] = st.color_picker("Warna Angka Jilid", cfg.get("jilid_color", "#53361C"))
+       cfg["name_color"] = st.color_picker("Warna Teks Nama", cfg.get("name_color", "#FFDE59""))
+        cfg["class_color"] = st.color_picker("Warna Teks Kelas", cfg.get("class_color", "#FFFFFF"))
+        cfg["jilid_color"] = st.color_picker("Warna Angka Jilid", cfg.get("jilid_color", "#FFFFFF"))
 def safe_filename(text: str) -> str:
     return re.sub(r"[^a-zA-Z0-9_-]+", "_", text.strip())
 
