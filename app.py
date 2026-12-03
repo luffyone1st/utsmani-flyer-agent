@@ -40,6 +40,11 @@ with st.sidebar:
         cfg["jilid_x"] = st.slider("Posisi X Angka Jilid", 0.54, 0.68, cfg["jilid_x"], 0.005)
         cfg["jilid_y"] = st.slider("Posisi Y Angka Jilid", 0.78, 0.86, cfg["jilid_y"], 0.002)
         cfg["jilid_font_ratio"] = st.slider("Ukuran Font Jilid", 0.045, 0.095, cfg["jilid_font_ratio"], 0.002)
+        cfg["jilid_font_ratio"] = st.slider("Ukuran Font Jilid", 0.045, 0.095, cfg["jilid_font_ratio"], 0.002)
+        st.divider()
+        cfg["name_color"] = st.color_picker("Warna Teks Nama", cfg["name_color"])
+        cfg["class_color"] = st.color_picker("Warna Teks Kelas", cfg["class_color"])
+        cfg["jilid_color"] = st.color_picker("Warna Angka Jilid", cfg["jilid_color"])
 
 def safe_filename(text: str) -> str:
     return re.sub(r"[^a-zA-Z0-9_-]+", "_", text.strip())
