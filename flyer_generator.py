@@ -15,7 +15,7 @@ DEFAULT_CONFIG = {
     "seed_x": 0.50,
     "seed_y": 0.44,
     "mask_tolerance": 30,
-    "name_y": 0.686,
+    "name_y": 0.684,
     "class_y": 0.774,
     "max_text_w": 0.62,
     "jilid_x": 0.620,
