@@ -4,86 +4,207 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-# Koordinat proporsional (0.0 - 1.0) sesuai layout template
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+FONT_BARLOW = os.path.join(BASE_DIR, "assets", "fonts", "BarlowCondensed-Bold.ttf")
+FONT_OLEO = os.path.join(BASE_DIR, "assets", "fonts", "OleoScript-Regular.ttf")
+
 DEFAULT_CONFIG = {
-    "circle_cx": 0.500,      # Pusat X lingkaran foto
-    "circle_cy": 0.460,      # Pusat Y lingkaran foto
-    "circle_diam": 0.485,    # Diameter lingkaran relatif terhadap lebar template
-    "name_y": 0.716,         # Posisi Y teks Nama
-    "class_y": 0.752,        # Posisi Y teks Kelas
-    "max_text_w": 0.60,      # Lebar maksimal teks di dalam kotak biru
-    "jilid_x": 0.585,        # Posisi X angka Jilid (di sebelah kanan teks "JILID")
-    "jilid_y": 0.815,        # Posisi Y angka Jilid
-    "name_font_ratio": 0.036,
-    "class_font_ratio": 0.025,
-    "jilid_font_ratio": 0.048,
+    "photo_zoom": 1.0,          # Zoom foto di dalam bingkai bergelombang (1.0 - 2.5)
+    "photo_offset_y": 0.0,      # Geser vertikal foto (-0.25 s/d +0.25)
+    "seed_x": 0.50,             # Titik tengah deteksi area putih bergelombang (X)
+    "seed_y": 0.44,             # Titik tengah deteksi area putih bergelombang (Y)
+    "mask_tolerance": 30,       # Toleransi warna putih area bergelombang
+    "name_y": 0.710,            # Posisi Y teks Nama
+    "class_y": 0.752,           # Posisi Y teks Kelas
+    "max_text_w": 0.62,         # Lebar maksimal teks di dalam kotak biru
+    "jilid_x": 0.605,           # Posisi X angka Jilid (di kanan teks "JILID")
+    "jilid_y": 0.816,           # Posisi Y angka Jilid
+    "name_font_ratio": 0.070,   # Ukuran font Barlow Condensed untuk Nama
+    "class_font_ratio": 0.036,  # Ukuran font Oleo Script untuk Kelas
+    "jilid_font_ratio": 0.068,  # Ukuran font Barlow Condensed untuk Angka Jilid
+    "class_italic_shear": 0.14, # Kemiringan ekstra (Italic) untuk Oleo Script
 }
+
+
+def check_missing_fonts() -> list[str]:
+    """Mengembalikan daftar file font yang belum ada di folder assets/fonts/."""
+    missing = []
+    for path in (FONT_BARLOW, FONT_OLEO):
+        if not os.path.exists(path):
+            missing.append(os.path.basename(path))
+    return missing
+
 
 def load_font(path: str, size: int) -> ImageFont.FreeTypeFont:
     if os.path.exists(path):
         return ImageFont.truetype(path, size)
     return ImageFont.load_default()
 
-def smart_face_crop_circle(photo_bytes: bytes, target_size: int) -> Image.Image:
-    """Memperbaiki orientasi EXIF, mendeteksi wajah, lalu crop lingkaran anti-aliased."""
+
+def extract_wavy_mask(
+    template_rgba: Image.Image,
+    seed_x_ratio: float,
+    seed_y_ratio: float,
+    tolerance: int = 30,
+) -> tuple[np.ndarray, bool]:
+    """
+    Mendeteksi area foto bergelombang pada template secara otomatis.
+    - Jika bagian tengah template sudah transparan (PNG berlubang), gunakan kanal alpha.
+    - Jika bagian tengah masih berwarna putih solid, gunakan floodFill agar otomatis
+      mengikuti lekukan gelombang dan berhenti tepat di batas atas kotak biru nama.
+    """
+    W, H = template_rgba.size
+    sx = int(W * seed_x_ratio)
+    sy = int(H * seed_y_ratio)
+
+    arr_rgba = np.array(template_rgba)
+    alpha = arr_rgba[:, :, 3]
+
+    # Mode 1: Template PNG sudah memiliki lubang transparan di tengah
+    if alpha[sy, sx] < 128:
+        raw_mask = (alpha < 128).astype(np.uint8) * 255
+        _, labels = cv2.connectedComponents(raw_mask)
+        center_label = labels[sy, sx]
+        hole_mask = (labels == center_label).astype(np.uint8) * 255
+        return hole_mask, True
+
+    # Mode 2: Template solid (area foto berwarna putih/terang)
+    rgb = arr_rgba[:, :, :3].copy()
+    flood_mask = np.zeros((H + 2, W + 2), np.uint8)
+    flags = 4 | cv2.FLOODFILL_MASK_ONLY | (255 << 8)
+    cv2.floodFill(
+        rgb,
+        flood_mask,
+        seedPoint=(sx, sy),
+        newVal=(0, 0, 0),
+        loDiff=(tolerance, tolerance, tolerance),
+        upDiff=(tolerance, tolerance, tolerance),
+        flags=flags,
+    )
+    hole_mask = flood_mask[1:-1, 1:-1]
+
+    # Perhalus tepi gelombang agar bebas gerigi dan garis putih tipis
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    hole_mask = cv2.morphologyEx(hole_mask, cv2.MORPH_CLOSE, kernel)
+    hole_mask = cv2.dilate(hole_mask, kernel, iterations=1)
+    hole_mask = cv2.GaussianBlur(hole_mask, (3, 3), 0)
+
+    return hole_mask, False
+
+
+def smart_face_crop_rect(
+    photo_bytes: bytes,
+    target_w: int,
+    target_h: int,
+    zoom: float = 1.0,
+    offset_y: float = 0.0,
+) -> Image.Image:
+    """Memperbaiki orientasi EXIF, mendeteksi wajah, lalu memotong foto sesuai rasio area bergelombang."""
     img = Image.open(io.BytesIO(photo_bytes))
     img = ImageOps.exif_transpose(img).convert("RGB")
     w, h = img.size
 
-    # Konversi ke array OpenCV untuk deteksi wajah
-    try:
-        cv_img = np.array(img)
-        gray = cv2.cvtColor(cv_img, cv2.COLOR_RGB2GRAY)
-        cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
-        face_cascade = cv2.CascadeClassifier(cascade_path)
-        faces = face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(40, 40))
-    except Exception:
-        faces = ()
-        
-    crop_size = min(w, h)
-    if len(faces) > 0:
-        # Ambil wajah terbesar (subjek utama)
-        x, y, fw, fh = max(faces, key=lambda b: b[2] * b[3])
-        face_cx = x + fw // 2
-        face_cy = y + int(fh * 0.55)  # Sedikit turun agar bahu/seragam tetap masuk
-
-        # Perkecil area crop jika foto terlalu lebar/jauh dari wajah
-        ideal_crop = int(max(fw, fh) * 2.4)
-        crop_size = max(min(ideal_crop, w, h), int(min(w, h) * 0.5))
-
-        left = max(0, min(face_cx - crop_size // 2, w - crop_size))
-        top = max(0, min(face_cy - crop_size // 2, h - crop_size))
+    target_aspect = target_w / max(target_h, 1)
+    if (w / h) > target_aspect:
+        max_ch = float(h)
+        max_cw = max_ch * target_aspect
     else:
-        # Fallback: pusatkan horizontal dan sedikit ke atas secara vertikal
-        left = (w - crop_size) // 2
-        top = max(0, int((h - crop_size) * 0.25))
+        max_cw = float(w)
+        max_ch = max_cw / target_aspect
 
-    cropped = img.crop((left, top, left + crop_size, top + crop_size))
-    cropped = cropped.resize((target_size, target_size), Image.Resampling.LANCZOS).convert("RGBA")
+    zoom = max(zoom, 1.0)
 
-    # Masking lingkaran resolusi 4x lalu diperkecil agar tepi mulus (anti-aliased)
-    scale = 4
-    mask = Image.new("L", (target_size * scale, target_size * scale), 0)
-    mask_draw = ImageDraw.Draw(mask)
-    mask_draw.ellipse((0, 0, target_size * scale - 1, target_size * scale - 1), fill=255)
-    mask = mask.resize((target_size, target_size), Image.Resampling.LANCZOS)
+    # Deteksi wajah dengan OpenCV
+    cv_img = np.array(img)
+    gray = cv2.cvtColor(cv_img, cv2.COLOR_RGB2GRAY)
+    cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+    face_cascade = cv2.CascadeClassifier(cascade_path)
+    faces = face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(40, 40))
 
-    result = Image.new("RGBA", (target_size, target_size), (0, 0, 0, 0))
-    result.paste(cropped, (0, 0), mask)
-    return result
+    if len(faces) > 0:
+        fx, fy, fw, fh = max(faces, key=lambda b: b[2] * b[3])
+        face_cx = fx + fw / 2.0
+        face_cy = fy + fh * 0.55
 
-def get_autofit_font(draw: ImageDraw.ImageDraw, text: str, font_path: str, initial_size: int, max_width: int):
-    """Mengecilkan ukuran font otomatis jika teks melebihi lebar kotak biru."""
+        # Jika foto terlalu jauh (full body), otomatis zoom mendekat secukupnya
+        ideal_ch = min(max_ch, max(fh * 3.0, max_ch * 0.60))
+        crop_h = ideal_ch / zoom
+        crop_w = crop_h * target_aspect
+        if crop_w > max_cw:
+            crop_w = max_cw / zoom
+            crop_h = crop_w / target_aspect
+
+        # Posisikan wajah sekitar 42% dari atas agar kepala & bahu proporsional
+        left = face_cx - crop_w / 2.0
+        top = face_cy - crop_h * 0.42 + (offset_y * crop_h)
+    else:
+        crop_w = max_cw / zoom
+        crop_h = max_ch / zoom
+        left = (w - crop_w) / 2.0
+        top = (h - crop_h) * 0.25 + (offset_y * crop_h)
+
+    left = max(0.0, min(left, w - crop_w))
+    top = max(0.0, min(top, h - crop_h))
+
+    cropped = img.crop((int(left), int(top), int(left + crop_w), int(top + crop_h)))
+    return cropped.resize((target_w, target_h), Image.Resampling.LANCZOS).convert("RGBA")
+
+
+def get_autofit_font(
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    font_path: str,
+    initial_size: int,
+    max_width: int,
+):
+    """Mengecilkan ukuran font otomatis jika teks terlalu panjang."""
     size = initial_size
     font = load_font(font_path, size)
-    while size > 14:
+    while size > 16:
         bbox = draw.textbbox((0, 0), text, font=font)
-        text_w = bbox[2] - bbox[0]
-        if text_w <= max_width:
+        if (bbox[2] - bbox[0]) <= max_width:
             break
         size -= 2
         font = load_font(font_path, size)
     return font
+
+
+def draw_italic_centered_text(
+    base_rgba: Image.Image,
+    center_xy: tuple[float, float],
+    text: str,
+    font: ImageFont.FreeTypeFont,
+    fill: str = "#FFFFFF",
+    shear: float = 0.14,
+):
+    """Menggambar teks dengan efek miring (Italic) halus dan tetap terpusat."""
+    dummy = ImageDraw.Draw(base_rgba)
+    bbox = dummy.textbbox((0, 0), text, font=font)
+    tw = max(bbox[2] - bbox[0], 1)
+    th = max(bbox[3] - bbox[1], 1)
+
+    pad_x = int(th * abs(shear)) + 24
+    pad_y = 24
+    cw = tw + 2 * pad_x
+    ch = th + 2 * pad_y
+
+    layer = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+    layer_draw = ImageDraw.Draw(layer)
+    layer_draw.text((cw / 2.0, ch / 2.0), text, font=font, fill=fill, anchor="mm")
+
+    if abs(shear) > 0.001:
+        layer = layer.transform(
+            (cw, ch),
+            Image.Transform.AFFINE,
+            (1.0, shear, -shear * (ch / 2.0), 0.0, 1.0, 0.0),
+            resample=Image.Resampling.BICUBIC,
+        )
+
+    px = int(center_xy[0] - cw / 2.0)
+    py = int(center_xy[1] - ch / 2.0)
+    base_rgba.paste(layer, (px, py), layer)
+
 
 def generate_flyer(
     template_path: str,
@@ -92,41 +213,88 @@ def generate_flyer(
     kelas: str,
     jilid: str,
     config: dict = None,
-    bold_font_path: str = "assets/fonts/Poppins-Bold.ttf",
-    med_font_path: str = "assets/fonts/Poppins-Medium.ttf",
+    barlow_font_path: str = FONT_BARLOW,
+    oleo_font_path: str = FONT_OLEO,
 ) -> bytes:
     cfg = {**DEFAULT_CONFIG, **(config or {})}
-    base = Image.open(template_path).convert("RGBA")
-    W, H = base.size
+    template_rgba = Image.open(template_path).convert("RGBA")
+    W, H = template_rgba.size
 
-    # 1. Tempel foto lingkaran
-    diam = int(W * cfg["circle_diam"])
-    circle_photo = smart_face_crop_circle(photo_bytes, diam)
-    paste_x = int(W * cfg["circle_cx"] - diam / 2)
-    paste_y = int(H * cfg["circle_cy"] - diam / 2)
-    base.paste(circle_photo, (paste_x, paste_y), circle_photo)
+    # 1. Deteksi bentuk area bergelombang & batas kotak biru nama
+    hole_mask, is_transparent_cutout = extract_wavy_mask(
+        template_rgba,
+        cfg["seed_x"],
+        cfg["seed_y"],
+        int(cfg["mask_tolerance"]),
+    )
 
-    # 2. Tulis Nama, Kelas, dan Angka Jilid
+    ys, xs = np.where(hole_mask > 10)
+    if len(xs) > 0 and len(ys) > 0:
+        x1, x2 = int(xs.min()), int(xs.max()) + 1
+        y1, y2 = int(ys.min()), int(ys.max()) + 1
+    else:
+        x1, y1, x2, y2 = int(W * 0.16), int(H * 0.24), int(W * 0.84), int(H * 0.70)
+
+    target_w = x2 - x1
+    target_h = y2 - y1
+
+    # 2. Potong foto siswa sesuai rasio area bergelombang
+    photo_fitted = smart_face_crop_rect(
+        photo_bytes,
+        target_w,
+        target_h,
+        zoom=cfg["photo_zoom"],
+        offset_y=cfg["photo_offset_y"],
+    )
+
+    # 3. Gabungkan foto di belakang bingkai bergelombang & kotak nama
+    if is_transparent_cutout:
+        canvas = Image.new("RGBA", (W, H), (255, 255, 255, 255))
+        canvas.paste(photo_fitted, (x1, y1))
+        base = Image.alpha_composite(canvas, template_rgba)
+    else:
+        base = template_rgba.copy()
+        mask_crop = Image.fromarray(hole_mask[y1:y2, x1:x2], mode="L")
+        base.paste(photo_fitted, (x1, y1), mask_crop)
+
+    # 4. Tulis teks Nama (Barlow Condensed), Kelas (Oleo Script Italic), dan Jilid (Barlow Condensed)
     draw = ImageDraw.Draw(base)
     max_w = int(W * cfg["max_text_w"])
 
-    # Nama Siswa
-    name_font = get_autofit_font(draw, nama.strip(), bold_font_path, int(W * cfg["name_font_ratio"]), max_w)
-    draw.text((W * 0.5, H * cfg["name_y"]), nama.strip(), font=name_font, fill="#FFFFFF", anchor="mm")
+    # Nama Siswa - Barlow Condensed Bold
+    nama_clean = nama.strip()
+    name_font = get_autofit_font(
+        draw, nama_clean, barlow_font_path, int(W * cfg["name_font_ratio"]), max_w
+    )
+    draw.text((W * 0.5, H * cfg["name_y"]), nama_clean, font=name_font, fill="#FFFFFF", anchor="mm")
 
-    # Kelas Siswa (otomatis tambahkan kata "Kelas " jika belum ada)
+    # Kelas Siswa - Oleo Script Italic
     kelas_text = kelas.strip()
     if kelas_text and not kelas_text.lower().startswith("kelas"):
         kelas_text = f"Kelas {kelas_text}"
-    class_font = get_autofit_font(draw, kelas_text, med_font_path, int(W * cfg["class_font_ratio"]), max_w)
-    draw.text((W * 0.5, H * cfg["class_y"]), kelas_text, font=class_font, fill="#FFFFFF", anchor="mm")
+    class_font = get_autofit_font(
+        draw, kelas_text, oleo_font_path, int(W * cfg["class_font_ratio"]), max_w
+    )
+    draw_italic_centered_text(
+        base,
+        (W * 0.5, H * cfg["class_y"]),
+        kelas_text,
+        font=class_font,
+        fill="#FFFFFF",
+        shear=cfg["class_italic_shear"],
+    )
 
-    # Angka / Keterangan Jilid
+    # Angka Jilid - Barlow Condensed Bold
     jilid_clean = str(jilid).strip().upper().replace("JILID", "").strip()
-    jilid_font = load_font(bold_font_path, int(W * cfg["jilid_font_ratio"]))
-    draw.text((W * cfg["jilid_x"], H * cfg["jilid_y"]), jilid_clean, font=jilid_font, fill="#FFFFFF", anchor="mm")
+    jilid_font = load_font(barlow_font_path, int(W * cfg["jilid_font_ratio"]))
+    draw.text(
+        (W * cfg["jilid_x"], H * cfg["jilid_y"]),
+        jilid_clean,
+        font=jilid_font,
+        fill="#FFFFFF",
+        anchor="mm",
+    )
 
-    # Ekspor ke PNG bytes
     out = io.BytesIO()
     base.convert("RGB").save(out, format="PNG", quality=95)
     return out.getvalue()
