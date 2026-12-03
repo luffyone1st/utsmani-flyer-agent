@@ -117,7 +117,7 @@ def smart_face_crop_rect(
     zoom = max(zoom, 1.0)
 
     # Deteksi wajah dengan OpenCV
-  try:
+    try:
         cv_img = np.array(img)
         gray = cv2.cvtColor(cv_img, cv2.COLOR_RGB2GRAY)
         cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
