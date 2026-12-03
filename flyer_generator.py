@@ -262,37 +262,43 @@ def generate_flyer(
     draw = ImageDraw.Draw(base)
     max_w = int(W * cfg["max_text_w"])
 
-    # Nama Siswa - Barlow Condensed Bold
+ # Nama Siswa - Barlow Condensed Bold (Kuning Cerah)
     nama_clean = nama.strip()
     name_font = get_autofit_font(
-        draw, nama_clean, barlow_font_path, int(W * cfg["name_font_ratio"]), max_w
+        draw, nama_clean, barlow_font_path, int(W * cfg.get("name_font_ratio", 0.070)), max_w
     )
-    draw.text((W * 0.5, H * cfg["name_y"]), nama_clean, font=name_font, fill=""name_color"", anchor="mm")
+    draw.text(
+        (W * 0.5, H * cfg.get("name_y", 0.710)),
+        nama_clean,
+        font=name_font,
+        fill=cfg.get("name_color", "#FFDE59"),
+        anchor="mm",
+    )
 
-    # Kelas Siswa - Oleo Script Italic
+    # Kelas Siswa - Oleo Script Italic (Putih)
     kelas_text = kelas.strip()
     if kelas_text and not kelas_text.lower().startswith("kelas"):
         kelas_text = f"Kelas {kelas_text}"
     class_font = get_autofit_font(
-        draw, kelas_text, oleo_font_path, int(W * cfg["class_font_ratio"]), max_w
+        draw, kelas_text, oleo_font_path, int(W * cfg.get("class_font_ratio", 0.036)), max_w
     )
     draw_italic_centered_text(
         base,
-        (W * 0.5, H * cfg["class_y"]),
+        (W * 0.5, H * cfg.get("class_y", 0.752)),
         kelas_text,
         font=class_font,
-        fill="#class_color",
-        shear=cfg["class_italic_shear"],
+        fill=cfg.get("class_color", "#FFFFFF"),
+        shear=cfg.get("class_italic_shear", 0.14),
     )
 
-    # Angka Jilid - Barlow Condensed Bold
+    # Angka Jilid - Barlow Condensed Bold (Putih)
     jilid_clean = str(jilid).strip().upper().replace("JILID", "").strip()
-    jilid_font = load_font(barlow_font_path, int(W * cfg["jilid_font_ratio"]))
+    jilid_font = load_font(barlow_font_path, int(W * cfg.get("jilid_font_ratio", 0.068)))
     draw.text(
-        (W * cfg["jilid_x"], H * cfg["jilid_y"]),
+        (W * cfg.get("jilid_x", 0.605), H * cfg.get("jilid_y", 0.816)),
         jilid_clean,
         font=jilid_font,
-        fill="#jilid_color",
+        fill=cfg.get("jilid_color", "#FFFFFF"),
         anchor="mm",
     )
 
