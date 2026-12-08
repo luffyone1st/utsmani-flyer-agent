@@ -13,6 +13,22 @@ TEMPLATE_PATH = os.path.join(BASE_DIR, "assets", "template.png")
 st.set_page_config(page_title="AI Agent Flyer Utsmani", page_icon="🎓", layout="wide")
 st.title("🎓 AI Agent Automasi Flyer Kenaikan Jilid Utsmani")
 
+
+def safe_slider(label: str, min_val: float, max_val: float, default_val: float, step: float) -> float:
+    """Slider aman yang otomatis menyesuaikan batas min/max agar tidak pernah error StreamlitAPIException."""
+    val = float(default_val)
+    lo = min(float(min_val), val)
+    hi = max(float(max_val), val)
+    return st.slider(label, lo, hi, val, float(step))
+
+
+def get_default_api_key() -> str:
+    try:
+        return st.secrets.get("GEMINI_API_KEY", "")
+    except Exception:
+        return ""
+
+
 # Cek kelengkapan font agar tidak jatuh ke font kecil bawaan
 missing_fonts = check_missing_fonts()
 if missing_fonts:
@@ -26,28 +42,30 @@ with st.sidebar:
     api_key = st.text_input(
         "Gemini API Key (untuk Mode AI Agent)",
         type="password",
-        value=st.secrets.get("GEMINI_API_KEY", "") if hasattr(st, "secrets") else "",
+        value=get_default_api_key(),
     )
 
     with st.expander("📐 Kalibrasi Foto & Teks (Opsional)"):
         cfg = DEFAULT_CONFIG.copy()
-        cfg["photo_zoom"] = st.slider("Zoom Foto", 1.0, 2.5, cfg["photo_zoom"], 0.05)
-        cfg["photo_offset_y"] = st.slider("Geser Vertikal Foto", -0.25, 0.25, cfg["photo_offset_y"], 0.02)
-        cfg["name_y"] = st.slider("Posisi Y Nama", 0.60, 0.75, cfg["name_y"], 0.002)
-        cfg["name_font_ratio"] = st.slider("Ukuran Font Nama", 0.045, 0.095, cfg["name_font_ratio"], 0.002)
-        cfg["class_y"] = st.slider("Posisi Y Kelas", 0.72, 0.78, cfg["class_y"], 0.002)
-        cfg["class_font_ratio"] = st.slider("Ukuran Font Kelas", 0.022, 0.055, cfg["class_font_ratio"], 0.002)
-        cfg["jilid_x"] = st.slider("Posisi X Jilid", 0.300, 0.700, cfg["jilid_x"], 0.005)
-        cfg["jilid_y"] = st.slider("Posisi Y Jilid", 0.650, 0.900, cfg["jilid_y"], 0.002)
-        cfg["jilid_font_ratio"] = st.slider("Ukuran Font Jilid", 0.030, 0.095, cfg["jilid_font_ratio"], 0.002)
+        cfg["photo_zoom"] = safe_slider("Zoom Foto", 1.0, 2.5, cfg.get("photo_zoom", 1.0), 0.05)
+        cfg["photo_offset_y"] = safe_slider("Geser Vertikal Foto", -0.25, 0.25, cfg.get("photo_offset_y", 0.0), 0.02)
+        cfg["name_y"] = safe_slider("Posisi Y Nama", 0.50, 0.90, cfg.get("name_y", 0.692), 0.002)
+        cfg["name_font_ratio"] = safe_slider("Ukuran Font Nama", 0.025, 0.120, cfg.get("name_font_ratio", 0.070), 0.002)
+        cfg["class_y"] = safe_slider("Posisi Y Kelas", 0.50, 0.95, cfg.get("class_y", 0.758), 0.002)
+        cfg["class_font_ratio"] = safe_slider("Ukuran Font Kelas", 0.015, 0.080, cfg.get("class_font_ratio", 0.036), 0.002)
+        cfg["jilid_x"] = safe_slider("Posisi X Jilid", 0.150, 0.850, cfg.get("jilid_x", 0.395), 0.005)
+        cfg["jilid_y"] = safe_slider("Posisi Y Jilid", 0.500, 0.950, cfg.get("jilid_y", 0.826), 0.002)
+        cfg["jilid_font_ratio"] = safe_slider("Ukuran Font Jilid", 0.020, 0.120, cfg.get("jilid_font_ratio", 0.044), 0.002)
+        cfg["class_italic_shear"] = safe_slider("Kemiringan Teks (Italic)", 0.00, 0.35, cfg.get("class_italic_shear", 0.14), 0.01)
         st.divider()
-        cfg["name_color"] = st.color_picker("Warna Teks Nama", cfg.get("name_color", "#FFDE59"))
-        cfg["class_color"] = st.color_picker("Warna Teks Kelas", cfg.get("class_color", "#FFFFFF"))
-        cfg["jilid_color"] = st.color_picker("Warna Angka Jilid", cfg.get("jilid_color", "#FFFFFF"))
-        
-     
+        cfg["name_color"] = st.color_picker("Warna Teks Nama", cfg.get("name_color", "#53361C"))
+        cfg["class_color"] = st.color_picker("Warna Teks Kelas", cfg.get("class_color", "#491F07"))
+        cfg["jilid_color"] = st.color_picker("Warna Angka Jilid", cfg.get("jilid_color", "#53361C"))
+
+
 def safe_filename(text: str) -> str:
     return re.sub(r"[^a-zA-Z0-9_-]+", "_", text.strip())
+
 
 tab_batch, tab_single = st.tabs(["🚀 Mode Massal / Batch (AI Agent)", "👤 Mode Satuan"])
 
@@ -120,13 +138,14 @@ with tab_batch:
         if st.button("🎨 Generate Semua Flyer & Siapkan ZIP", type="primary", use_container_width=True):
             zip_buffer = io.BytesIO()
             results = []
-            progress = st.progress(0)
-            total = len(edited_df)
+            progress = st.progress(0.0)
+            total = max(len(edited_df), 1)
 
             with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
-                for idx, row in edited_df.iterrows():
+                for i, (_, row) in enumerate(edited_df.iterrows()):
                     fn = row["filename"]
                     if fn not in photo_map or not str(row["nama"]).strip():
+                        progress.progress((i + 1) / total)
                         continue
                     flyer_bytes = generate_flyer(
                         TEMPLATE_PATH,
@@ -139,7 +158,7 @@ with tab_batch:
                     out_name = f"Flyer_{safe_filename(str(row['nama']))}_Jilid_{safe_filename(str(row['jilid']))}.png"
                     zf.writestr(out_name, flyer_bytes)
                     results.append((out_name, flyer_bytes))
-                    progress.progress((idx + 1) / max(total, 1))
+                    progress.progress((i + 1) / total)
 
             if results:
                 st.success(f"Selesai! {len(results)} flyer berhasil dibuat.")
