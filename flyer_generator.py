@@ -15,11 +15,11 @@ DEFAULT_CONFIG = {
     "seed_x": 0.50,
     "seed_y": 0.44,
     "mask_tolerance": 30,
-    "name_y": 0.684,
-    "class_y": 0.774,
+    "name_y": 0.680,
+    "class_y": 0.772,
     "max_text_w": 0.62,
     "jilid_x": 0.620,
-    "jilid_y": 0.840,
+    "jilid_y": 0.842,
     "name_font_ratio": 0.070,
     "class_font_ratio": 0.036,
     "jilid_font_ratio": 0.044,
@@ -354,17 +354,14 @@ def generate_flyer(
         shear=cfg.get("class_italic_shear", 0.14),
     )
 
-    # Angka Jilid - Barlow Condensed Bold
+  # Angka Jilid - Barlow Condensed Bold Italic
     jilid_clean = str(jilid).strip().upper().replace("JILID", "").strip()
-    jilid_font = load_font(barlow_font_path, int(W * cfg.get("jilid_font_ratio", 0.068)))
-    draw.text(
-        (W * cfg.get("jilid_x", 0.605), H * cfg.get("jilid_y", 0.816)),
+    jilid_font = load_font(barlow_font_path, int(W * cfg.get("jilid_font_ratio", 0.044)))
+    draw_italic_centered_text(
+        base,
+        (W * cfg.get("jilid_x", 0.395), H * cfg.get("jilid_y", 0.826)),
         jilid_clean,
         font=jilid_font,
         fill=cfg.get("jilid_color", "#53361C"),
-        anchor="mm",
+        shear=cfg.get("class_italic_shear", 0.18),
     )
-
-    out = io.BytesIO()
-    base.convert("RGB").save(out, format="PNG")
-    return out.getvalue()
