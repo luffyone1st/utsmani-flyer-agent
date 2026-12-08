@@ -354,7 +354,7 @@ def generate_flyer(
         shear=cfg.get("class_italic_shear", 0.14),
     )
 
-  # Angka Jilid - Barlow Condensed Bold Italic
+    # Angka Jilid - Barlow Condensed Bold Italic
     jilid_clean = str(jilid).strip().upper().replace("JILID", "").strip()
     jilid_font = load_font(barlow_font_path, int(W * cfg.get("jilid_font_ratio", 0.044)))
     draw_italic_centered_text(
@@ -365,3 +365,8 @@ def generate_flyer(
         fill=cfg.get("jilid_color", "#53361C"),
         shear=cfg.get("class_italic_shear", 0.18),
     )
+
+    # 5. Ekspor hasil akhir menjadi bytes PNG
+    output_buffer = io.BytesIO()
+    base.convert("RGB").save(output_buffer, format="PNG")
+    return output_buffer.getvalue()
