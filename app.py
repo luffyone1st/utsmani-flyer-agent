@@ -90,7 +90,7 @@ with tab_batch:
 
         col_ai, col_init = st.columns([1, 1])
         with col_ai:
-            if st.button("✨ Ekstrak & Cocokkan Otomatis dengan AI Agent", use_container_width=True):
+            if st.button("✨ Ekstrak & Cocokkan Otomatis dengan AI Agent", width="stretch"):
                 if not api_key:
                     st.error("Masukkan Gemini API Key di sidebar terlebih dahulu.")
                 elif not raw_wa_text.strip():
@@ -104,7 +104,7 @@ with tab_batch:
                             st.error("AI gagal memproses teks. Coba periksa format input atau API Key.")
 
         with col_init:
-            if st.button("📋 Buat Tabel Manual dari Nama File Foto", use_container_width=True):
+            if st.button("📋 Buat Tabel Manual dari Nama File Foto", width="stretch"):
                 rows = []
                 for fn in filenames:
                     stem = fn.rsplit(".", 1)[0]
@@ -126,7 +126,7 @@ with tab_batch:
         edited_df = st.data_editor(
             st.session_state["batch_df"],
             num_rows="dynamic",
-            use_container_width=True,
+            width="stretch",
             column_config={
                 "filename": st.column_config.SelectboxColumn("File Foto", options=filenames, required=True),
                 "nama": st.column_config.TextColumn("Nama Lengkap", required=True),
@@ -135,7 +135,7 @@ with tab_batch:
             },
         )
 
-        if st.button("🎨 Generate Semua Flyer & Siapkan ZIP", type="primary", use_container_width=True):
+        if st.button("🎨 Generate Semua Flyer & Siapkan ZIP", type="primary", width="stretch"):
             zip_buffer = io.BytesIO()
             results = []
             progress = st.progress(0.0)
@@ -168,13 +168,13 @@ with tab_batch:
                     file_name="Flyer_Lulus_Utsmani_Batch.zip",
                     mime="application/zip",
                     type="primary",
-                    use_container_width=True,
+                    width="stretch",
                 )
 
                 cols = st.columns(3)
                 for i, (fname, fbytes) in enumerate(results):
                     with cols[i % 3]:
-                        st.image(fbytes, caption=fname, use_container_width=True)
+                        st.image(fbytes, caption=fname, width="stretch")
                         st.download_button("Unduh PNG", fbytes, file_name=fname, mime="image/png", key=f"dl_{i}")
 
 # ================= TAB 2: MODE SATUAN =================
@@ -185,18 +185,18 @@ with tab_single:
         nama_one = st.text_input("Nama Siswa", placeholder="Arkhanza Malik Athala")
         kelas_one = st.text_input("Kelas", placeholder="Kelas 1 Makkah")
         jilid_one = st.text_input("Jilid", placeholder="3")
-        gen_one = st.button("🎨 Buat Flyer", type="primary", use_container_width=True)
+        gen_one = st.button("🎨 Buat Flyer", type="primary", width="stretch")
 
     with c2:
         if gen_one and photo_one and nama_one:
             flyer_out = generate_flyer(
                 TEMPLATE_PATH, photo_one.getvalue(), nama_one, kelas_one, jilid_one, config=cfg
             )
-            st.image(flyer_out, caption="Hasil Flyer", use_container_width=True)
+            st.image(flyer_out, caption="Hasil Flyer", width="stretch")
             st.download_button(
                 "⬇️ Download Flyer PNG",
                 data=flyer_out,
                 file_name=f"Flyer_{safe_filename(nama_one)}_Jilid_{safe_filename(jilid_one)}.png",
                 mime="image/png",
-                use_container_width=True,
+                width="stretch",
             )
