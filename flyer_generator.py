@@ -22,7 +22,7 @@ DEFAULT_CONFIG = {
     "jilid_y": 0.842,
     "name_font_ratio": 0.070,
     "class_font_ratio": 0.036,
-    "jilid_font_ratio": 0.044,
+    "jilid_font_ratio": 0.042,
     "class_italic_shear": 0.14,
     "name_color": "#53361C",
     "class_color": "#491F07",
