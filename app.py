@@ -4,6 +4,7 @@ import re
 import zipfile
 import pandas as pd
 import streamlit as st
+from PIL import Image, ImageOps
 from agent import parse_student_list_with_ai
 from flyer_generator import DEFAULT_CONFIG, check_missing_fonts, generate_flyer
 
@@ -14,12 +15,19 @@ st.set_page_config(page_title="AI Agent Flyer Utsmani", page_icon="🎓", layout
 st.title("🎓 AI Agent Automasi Flyer Kenaikan Jilid Utsmani")
 
 
-def safe_slider(label: str, min_val: float, max_val: float, default_val: float, step: float) -> float:
+def safe_slider(
+    label: str,
+    min_val: float,
+    max_val: float,
+    default_val: float,
+    step: float,
+    help_text: str = None,
+) -> float:
     """Slider aman yang otomatis menyesuaikan batas min/max agar tidak pernah error StreamlitAPIException."""
     val = float(default_val)
     lo = min(float(min_val), val)
     hi = max(float(max_val), val)
-    return st.slider(label, lo, hi, val, float(step))
+    return st.slider(label, lo, hi, val, float(step), help=help_text)
 
 
 def get_default_api_key() -> str:
@@ -27,6 +35,17 @@ def get_default_api_key() -> str:
         return st.secrets.get("GEMINI_API_KEY", "")
     except Exception:
         return ""
+
+
+@st.cache_data(show_spinner=False)
+def create_thumbnail(photo_bytes: bytes, size: tuple[int, int] = (240, 240)) -> bytes:
+    """Membuat thumbnail kotak rapi untuk preview foto di Mode Massal."""
+    img = Image.open(io.BytesIO(photo_bytes))
+    img = ImageOps.exif_transpose(img).convert("RGB")
+    img = ImageOps.fit(img, size, method=Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=80)
+    return buf.getvalue()
 
 
 # Cek kelengkapan font agar tidak jatuh ke font kecil bawaan
@@ -48,14 +67,22 @@ with st.sidebar:
     with st.expander("📐 Kalibrasi Foto & Teks (Opsional)"):
         cfg = DEFAULT_CONFIG.copy()
         cfg["photo_zoom"] = safe_slider("Zoom Foto", 1.0, 2.5, cfg.get("photo_zoom", 1.0), 0.05)
-        cfg["photo_offset_y"] = safe_slider("Geser Vertikal Foto", -0.25, 0.25, cfg.get("photo_offset_y", 0.0), 0.02)
-        cfg["name_y"] = safe_slider("Posisi Y Nama", 0.50, 0.90, cfg.get("name_y", 0.692), 0.002)
+        cfg["photo_offset_x"] = safe_slider(
+            "Geser Horizontal Foto (- Kiri / + Kanan)",
+            -0.30,
+            0.30,
+            cfg.get("photo_offset_x", 0.0),
+            0.02,
+            help_text="Geser kiri (-) atau kanan (+). Jika foto belum bergeser, naikkan sedikit Zoom Foto agar tersedia ruang geser.",
+        )
+        cfg["photo_offset_y"] = safe_slider("Geser Vertikal Foto", -0.30, 0.30, cfg.get("photo_offset_y", 0.0), 0.02)
+        cfg["name_y"] = safe_slider("Posisi Y Nama", 0.50, 0.90, cfg.get("name_y", 0.680), 0.002)
         cfg["name_font_ratio"] = safe_slider("Ukuran Font Nama", 0.025, 0.120, cfg.get("name_font_ratio", 0.070), 0.002)
-        cfg["class_y"] = safe_slider("Posisi Y Kelas", 0.50, 0.95, cfg.get("class_y", 0.758), 0.002)
+        cfg["class_y"] = safe_slider("Posisi Y Kelas", 0.50, 0.95, cfg.get("class_y", 0.772), 0.002)
         cfg["class_font_ratio"] = safe_slider("Ukuran Font Kelas", 0.015, 0.080, cfg.get("class_font_ratio", 0.036), 0.002)
-        cfg["jilid_x"] = safe_slider("Posisi X Jilid", 0.150, 0.850, cfg.get("jilid_x", 0.395), 0.005)
-        cfg["jilid_y"] = safe_slider("Posisi Y Jilid", 0.500, 0.950, cfg.get("jilid_y", 0.826), 0.002)
-        cfg["jilid_font_ratio"] = safe_slider("Ukuran Font Jilid", 0.020, 0.120, cfg.get("jilid_font_ratio", 0.044), 0.002)
+        cfg["jilid_x"] = safe_slider("Posisi X Jilid", 0.150, 0.850, cfg.get("jilid_x", 0.620), 0.005)
+        cfg["jilid_y"] = safe_slider("Posisi Y Jilid", 0.500, 0.950, cfg.get("jilid_y", 0.842), 0.002)
+        cfg["jilid_font_ratio"] = safe_slider("Ukuran Font Jilid", 0.020, 0.120, cfg.get("jilid_font_ratio", 0.042), 0.002)
         cfg["class_italic_shear"] = safe_slider("Kemiringan Teks (Italic)", 0.00, 0.35, cfg.get("class_italic_shear", 0.14), 0.01)
         st.divider()
         cfg["name_color"] = st.color_picker("Warna Teks Nama", cfg.get("name_color", "#53361C"))
@@ -81,6 +108,13 @@ with tab_batch:
         photo_map = {f.name: f.getvalue() for f in uploaded_photos}
         filenames = list(photo_map.keys())
         st.success(f"{len(filenames)} foto berhasil diunggah.")
+
+        # Preview Thumbnail Galeri Foto
+        with st.expander(f"🖼️ Preview Thumbnail Foto ({len(filenames)} file)", expanded=True):
+            thumb_cols = st.columns(5)
+            for idx, fn in enumerate(filenames):
+                with thumb_cols[idx % 5]:
+                    st.image(create_thumbnail(photo_map[fn]), caption=fn, width="stretch")
 
         raw_wa_text = st.text_area(
             "2. Tempel (Paste) Daftar Siswa dari WhatsApp / Catatan (Opsional jika ingin diisi AI)",
