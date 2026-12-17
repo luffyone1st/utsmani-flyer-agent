@@ -11,6 +11,7 @@ FONT_OLEO = os.path.join(BASE_DIR, "assets", "fonts", "OleoScript-Regular.ttf")
 
 DEFAULT_CONFIG = {
     "photo_zoom": 1.0,
+    "photo_offset_x": 0.0,
     "photo_offset_y": 0.0,
     "seed_x": 0.50,
     "seed_y": 0.44,
@@ -156,6 +157,7 @@ def smart_face_crop_rect(
     target_w: int,
     target_h: int,
     zoom: float = 1.0,
+    offset_x: float = 0.0,
     offset_y: float = 0.0,
 ) -> Image.Image:
     """Memperbaiki orientasi EXIF, mendeteksi wajah, lalu memotong foto sesuai rasio bingkai."""
@@ -196,13 +198,13 @@ def smart_face_crop_rect(
             crop_w = max_cw / zoom
             crop_h = crop_w / target_aspect
 
-        # Posisikan wajah sekitar 42% dari atas agar kepala & bahu proporsional
-        left = face_cx - crop_w / 2.0
+        # Posisikan wajah sekitar 42% dari atas; offset_x (+) geser objek ke kanan, (-) ke kiri
+        left = face_cx - crop_w / 2.0 - (offset_x * crop_w)
         top = face_cy - crop_h * 0.42 + (offset_y * crop_h)
     else:
         crop_w = max_cw / zoom
         crop_h = max_ch / zoom
-        left = (w - crop_w) / 2.0
+        left = (w - crop_w) / 2.0 - (offset_x * crop_w)
         top = (h - crop_h) * 0.25 + (offset_y * crop_h)
 
     left = max(0.0, min(left, w - crop_w))
@@ -229,6 +231,43 @@ def get_autofit_font(
         size -= 2
         font = load_font(font_path, size)
     return font
+
+
+def wrap_name_two_lines(
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    font: ImageFont.FreeTypeFont,
+    max_width: int,
+) -> list[str]:
+    """
+    Jika lebar teks nama melebihi max_width, pecah menjadi 2 baris paling seimbang
+    tanpa mengecilkan ukuran font.
+    """
+    bbox = draw.textbbox((0, 0), text, font=font)
+    if (bbox[2] - bbox[0]) <= max_width:
+        return [text]
+
+    words = text.split()
+    if len(words) <= 1:
+        return [text]
+
+    best_pair = None
+    best_score = float("inf")
+    for i in range(1, len(words)):
+        line1 = " ".join(words[:i])
+        line2 = " ".join(words[i:])
+        b1 = draw.textbbox((0, 0), line1, font=font)
+        b2 = draw.textbbox((0, 0), line2, font=font)
+        w1 = b1[2] - b1[0]
+        w2 = b2[2] - b2[0]
+
+        overflow = max(0, w1 - max_width) + max(0, w2 - max_width)
+        score = overflow * 1000 + abs(w1 - w2)
+        if score < best_score:
+            best_score = score
+            best_pair = [line1, line2]
+
+    return best_pair or [text]
 
 
 def draw_italic_centered_text(
@@ -299,12 +338,13 @@ def generate_flyer(
     target_w = x2 - x1
     target_h = y2 - y1
 
-    # 2. Potong foto siswa sesuai rasio area foto
+    # 2. Potong foto siswa sesuai rasio area foto (termasuk geser horizontal & vertikal)
     photo_fitted = smart_face_crop_rect(
         photo_bytes,
         target_w,
         target_h,
         zoom=cfg.get("photo_zoom", 1.0),
+        offset_x=cfg.get("photo_offset_x", 0.0),
         offset_y=cfg.get("photo_offset_y", 0.0),
     )
 
@@ -325,18 +365,38 @@ def generate_flyer(
     draw = ImageDraw.Draw(base)
     max_w = int(W * cfg.get("max_text_w", 0.62))
 
-    # Nama Siswa - Barlow Condensed Bold
+    # Nama Siswa - Barlow Condensed Bold (otomatis 2 baris jika melebihi bingkai, ukuran font tetap)
     nama_clean = nama.strip()
-    name_font = get_autofit_font(
-        draw, nama_clean, barlow_font_path, int(W * cfg.get("name_font_ratio", 0.070)), max_w
-    )
-    draw.text(
-        (W * 0.5, H * cfg.get("name_y", 0.710)),
-        nama_clean,
-        font=name_font,
-        fill=cfg.get("name_color", "#53361C"),
-        anchor="mm",
-    )
+    name_font_size = int(W * cfg.get("name_font_ratio", 0.070))
+    name_font = load_font(barlow_font_path, name_font_size)
+    name_lines = wrap_name_two_lines(draw, nama_clean, name_font, max_w)
+    name_cy = H * cfg.get("name_y", 0.680)
+    name_fill = cfg.get("name_color", "#53361C")
+
+    if len(name_lines) == 1:
+        draw.text(
+            (W * 0.5, name_cy),
+            name_lines[0],
+            font=name_font,
+            fill=name_fill,
+            anchor="mm",
+        )
+    else:
+        line_step = int(name_font_size * 0.88)
+        draw.text(
+            (W * 0.5, name_cy - line_step / 2.0),
+            name_lines[0],
+            font=name_font,
+            fill=name_fill,
+            anchor="mm",
+        )
+        draw.text(
+            (W * 0.5, name_cy + line_step / 2.0),
+            name_lines[1],
+            font=name_font,
+            fill=name_fill,
+            anchor="mm",
+        )
 
     # Kelas Siswa - Oleo Script Italic
     kelas_text = kelas.strip()
@@ -347,7 +407,7 @@ def generate_flyer(
     )
     draw_italic_centered_text(
         base,
-        (W * 0.5, H * cfg.get("class_y", 0.752)),
+        (W * 0.5, H * cfg.get("class_y", 0.772)),
         kelas_text,
         font=class_font,
         fill=cfg.get("class_color", "#491F07"),
@@ -356,14 +416,14 @@ def generate_flyer(
 
     # Angka Jilid - Barlow Condensed Bold Italic
     jilid_clean = str(jilid).strip().upper().replace("JILID", "").strip()
-    jilid_font = load_font(barlow_font_path, int(W * cfg.get("jilid_font_ratio", 0.044)))
+    jilid_font = load_font(barlow_font_path, int(W * cfg.get("jilid_font_ratio", 0.042)))
     draw_italic_centered_text(
         base,
-        (W * cfg.get("jilid_x", 0.395), H * cfg.get("jilid_y", 0.826)),
+        (W * cfg.get("jilid_x", 0.620), H * cfg.get("jilid_y", 0.842)),
         jilid_clean,
         font=jilid_font,
         fill=cfg.get("jilid_color", "#53361C"),
-        shear=cfg.get("class_italic_shear", 0.18),
+        shear=cfg.get("class_italic_shear", 0.14),
     )
 
     # 5. Ekspor hasil akhir menjadi bytes PNG
